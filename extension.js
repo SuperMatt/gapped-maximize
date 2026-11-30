@@ -28,7 +28,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const TA_UUID = 'tiling-assistant@ubuntu.com';
 const TA_SCHEMA = 'org.gnome.shell.extensions.tiling-assistant';
-const DEBUG = true;
+const DEBUG = false;
 const SETTLE_MS = 500; // Wayland clients ack geometry changes asynchronously
 const TOLERANCE = 4; // px; clients may round their size (e.g. terminals)
 
