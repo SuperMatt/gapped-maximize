@@ -25,6 +25,18 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const TA_UUID = 'tiling-assistant@ubuntu.com';
 const TA_SCHEMA = 'org.gnome.shell.extensions.tiling-assistant';
+const DEBUG = true;
+
+function dbg(msg) {
+    if (DEBUG)
+        console.log(`[gapped-maximize] ${msg}`);
+}
+
+function isFullyMaximized(win) {
+    if (win.get_maximize_flags)
+        return win.get_maximize_flags() === Meta.MaximizeFlags.BOTH;
+    return win.maximizedHorizontally && win.maximizedVertically;
+}
 
 export default class GappedMaximizeExtension extends Extension {
     enable() {
@@ -36,12 +48,22 @@ export default class GappedMaximizeExtension extends Extension {
 
         this._createdId = global.display.connect('window-created',
             (_display, win) => this._track(win));
+        // The shell's own maximise animation hook; fires for every native maximise.
+        this._sizeChangeId = global.window_manager.connect('size-change',
+            (_wm, actor, change) => {
+                if (change === Meta.SizeChange.MAXIMIZE) {
+                    dbg(`size-change MAXIMIZE: ${actor.meta_window?.get_title()}`);
+                    this._onMaximizeChanged(actor.meta_window);
+                }
+            });
+        dbg('enabled');
         for (const actor of global.get_window_actors())
             this._track(actor.meta_window);
     }
 
     disable() {
         global.display.disconnect(this._createdId);
+        global.window_manager.disconnect(this._sizeChangeId);
         for (const id of this._pending.values())
             GLib.source_remove(id);
         for (const [win, ids] of this._windowSignals)
@@ -59,7 +81,12 @@ export default class GappedMaximizeExtension extends Extension {
             return;
 
         const onMaxChanged = () => this._onMaximizeChanged(win);
-        const onGeometry = () => this._rememberNormalRect(win);
+        const onGeometry = () => {
+            if (isFullyMaximized(win))
+                this._onMaximizeChanged(win);
+            else
+                this._rememberNormalRect(win);
+        };
         const ids = [
             win.connect('notify::maximized-horizontally', onMaxChanged),
             win.connect('notify::maximized-vertically', onMaxChanged),
@@ -94,14 +121,17 @@ export default class GappedMaximizeExtension extends Extension {
     }
 
     _onMaximizeChanged(win) {
-        if (this._busy.has(win) || this._pending.has(win))
+        if (!win || this._busy.has(win) || this._pending.has(win))
             return;
-        if (!(win.maximizedHorizontally && win.maximizedVertically))
+        if (!isFullyMaximized(win))
             return;
+        dbg(`maximised: "${win.get_title()}" type=${win.get_window_type()}`);
         if (win.get_window_type() !== Meta.WindowType.NORMAL)
             return;
-        if (!this._tilingAssistantReady())
+        if (!this._tilingAssistantReady()) {
+            dbg('Tiling Assistant not active or maximize-with-gap off; skipping');
             return;
+        }
 
         // Let mutter finish the maximise before we undo it.
         const id = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
@@ -120,12 +150,12 @@ export default class GappedMaximizeExtension extends Extension {
     }
 
     async _handle(win) {
-        if (!this._windowSignals?.has(win) || !win.get_compositor_private())
-            return;
-        if (!(win.maximizedHorizontally && win.maximizedVertically))
-            return;
+        if (!this._windowSignals || !win.get_compositor_private())
+            return dbg('window gone');
+        if (!isFullyMaximized(win))
+            return dbg('no longer maximised by the time we ran');
         if (!win.allows_resize() || !win.allows_move())
-            return;
+            return dbg('window refuses move/resize');
 
         // Same module URLs Tiling Assistant loads, so this is its live instance.
         const base = `file://${Main.extensionManager.lookup(TA_UUID).path}/src/extension`;
@@ -135,6 +165,7 @@ export default class GappedMaximizeExtension extends Extension {
         const workArea = new Rect(win.get_work_area_current_monitor());
         const wasGapMaximized = !win.isTiled && win.tiledRect?.equal(workArea);
 
+        dbg(`handling "${win.get_title()}": wasGapMaximized=${wasGapMaximized} untiledRect=${!!win.untiledRect}`);
         this._busy.add(win);
         try {
             if (wasGapMaximized) {
@@ -148,6 +179,8 @@ export default class GappedMaximizeExtension extends Extension {
         } finally {
             // Geometry signals from our own move arrive asynchronously on Wayland.
             GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
+                const r = win.get_frame_rect();
+                dbg(`after 500ms: ${r.x},${r.y} ${r.width}x${r.height} maximised=${isFullyMaximized(win)} tiledRect=${!!win.tiledRect}`);
                 this._busy?.delete(win);
                 return GLib.SOURCE_REMOVE;
             });
