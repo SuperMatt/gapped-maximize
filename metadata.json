@@ -1,0 +1,7 @@
+{
+  "uuid": "gapped-maximize@supermatt",
+  "name": "Gapped Maximize",
+  "description": "Makes the maximise button and title-bar double-click use Tiling Assistant's gapped maximise, so every maximised window gets the same screen gaps.",
+  "shell-version": ["51"],
+  "version": 1
+}
