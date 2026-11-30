@@ -154,8 +154,10 @@ export default class GappedMaximizeExtension extends Extension {
             return dbg('window gone');
         if (!isFullyMaximized(win))
             return dbg('no longer maximised by the time we ran');
-        if (!win.allows_resize() || !win.allows_move())
-            return dbg('window refuses move/resize');
+        // Not allows_move()/allows_resize(): GNOME reports both as false while a
+        // window is maximised. Tiling Assistant unmaximises first and checks then.
+        if (win.is_skip_taskbar() || !win.can_maximize())
+            return dbg('not a normal app window (e.g. the desktop icons layer); skipping');
 
         // Same module URLs Tiling Assistant loads, so this is its live instance.
         const base = `file://${Main.extensionManager.lookup(TA_UUID).path}/src/extension`;
