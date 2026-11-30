@@ -135,7 +135,9 @@ export default class GappedMaximizeExtension extends Extension {
             dbg(`"${win.get_title()}" left the gapped size; forgetting it`);
             this._gappedRect.delete(win);
         }
-        if (!win.tiledRect)
+        // A window at the gapped size was gap-maximised by Tiling Assistant
+        // (whose own record of that can be missing), so it isn't a normal size.
+        if (!win.tiledRect && !sameSize(rect, this._expectedGappedRect(win)))
             this._normalRect.set(win, rect);
     }
 
@@ -184,7 +186,9 @@ export default class GappedMaximizeExtension extends Extension {
         const {Rect} = await import(`${base}/utility.js`);
 
         const workArea = win.get_work_area_current_monitor();
-        const normal = this._normalRect.get(win) ?? this._defaultRect(workArea);
+        let normal = this._normalRect.get(win);
+        if (!normal || sameSize(normal, this._expectedGappedRect(win)))
+            normal = this._defaultRect(workArea);
         // Not allows_move()/allows_resize(): GNOME reports both as false while a
         // window is maximised. Tiling Assistant unmaximises first and checks then.
         win.untiledRect = new Rect(normal.x, normal.y, normal.width, normal.height);
