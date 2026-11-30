@@ -126,7 +126,7 @@ export default class GappedMaximizeExtension extends Extension {
         if (!isFullyMaximized(win))
             return;
         dbg(`maximised: "${win.get_title()}" type=${win.get_window_type()}`);
-        if (win.get_window_type() !== Meta.WindowType.NORMAL)
+        if (win.get_window_type() !== Meta.WindowType.NORMAL || win.customJS_ding)
             return;
         if (!this._tilingAssistantReady()) {
             dbg('Tiling Assistant not active or maximize-with-gap off; skipping');
@@ -156,7 +156,7 @@ export default class GappedMaximizeExtension extends Extension {
             return dbg('no longer maximised by the time we ran');
         // Not allows_move()/allows_resize(): GNOME reports both as false while a
         // window is maximised. Tiling Assistant unmaximises first and checks then.
-        if (win.is_skip_taskbar() || !win.can_maximize())
+        if (win.customJS_ding || win.is_skip_taskbar() || !win.can_maximize())
             return dbg('not a normal app window (e.g. the desktop icons layer); skipping');
 
         // Same module URLs Tiling Assistant loads, so this is its live instance.
